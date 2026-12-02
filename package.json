@@ -1,0 +1,49 @@
+{
+  "name": "monovps",
+  "version": "0.1.2",
+  "description": "monovps command-line client and MCP server: prepaid VPS servers from your terminal or AI agent",
+  "keywords": [
+    "vps",
+    "cloud",
+    "cli",
+    "mcp",
+    "model-context-protocol",
+    "servers"
+  ],
+  "homepage": "https://monovps.com",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "bin": {
+    "monovps": "dist/monovps.mjs"
+  },
+  "files": [
+    "dist/monovps.mjs",
+    "README.md",
+    "LICENSE",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "scripts": {
+    "build": "esbuild src/main.ts --bundle --platform=node --format=esm --target=node22 --outfile=dist/monovps.mjs --banner:js='#!/usr/bin/env node'",
+    "test": "vitest run && pnpm smoke:packed",
+    "typecheck": "tsc --noEmit",
+    "smoke:packed": "node scripts/packed-smoke.mjs",
+    "prepublishOnly": "pnpm build && pnpm test"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/node": "26.2.0",
+    "esbuild": "0.28.1",
+    "typescript": "7.0.2",
+    "vitest": "4.1.12",
+    "openapi-fetch": "0.17.0"
+  },
+  "packageManager": "pnpm@10.33.0"
+}

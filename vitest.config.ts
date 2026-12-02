@@ -1,0 +1,3 @@
+import { defineConfig } from 'vitest/config';
+
+export default defineConfig({ test: { include: ['cli.test.ts', 'signer.vectors.test.ts'] } });

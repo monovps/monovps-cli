@@ -1,0 +1,6 @@
+onlyBuiltDependencies:
+  - esbuild
+
+overrides:
+  # The SDK accepts this patched version. Its HTTP transport is outside the stdio bundle.
+  '@modelcontextprotocol/sdk>@hono/node-server': 2.1.6

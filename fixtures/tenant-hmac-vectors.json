@@ -1,0 +1,764 @@
+{
+  "protocolVersion": "tenant-hmac-v1",
+  "algorithm": "HMAC-SHA-256",
+  "signatureEncoding": "hex",
+  "signatureHeader": "x-signature",
+  "timestampHeader": "x-timestamp",
+  "timestampUnit": "epoch_milliseconds",
+  "timestampSkewToleranceMs": 300000,
+  "credential": {
+    "keyId": "mcbp-vector-tenant-key",
+    "keyIdHeader": "x-tenant-id",
+    "keyIdFormat": "^[a-zA-Z0-9_-]{1,128}$",
+    "secret": "mcbp-test-vector-secret-not-a-real-credential",
+    "secretEncoding": "utf-8 bytes of the literal string, used directly as the raw HMAC key"
+  },
+  "vectors": [
+    {
+      "name": "get-collection-with-query",
+      "description": "Bodyless GET with a plain query string. bodyHash is the empty string and only x-tenant-id is signed.",
+      "outcome": "accept",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources?status=running&limit=25",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "?status=running&limit=25",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources?status=running&limit=25\n1750000000000\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "323f2ec8ddecc0c1903586e61607798fd94ba3f90342ee1cb17722a1b984d607"
+      }
+    },
+    {
+      "name": "get-idempotency-key-not-signed",
+      "description": "A GET that carries an idempotency-key header. The method is not mutating, so the header is NOT signed; a client that signs it produces a signature the platform rejects.",
+      "outcome": "accept",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources?limit=1",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "idempotency-key",
+            "idem-ignored-on-get"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "?limit=1",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources?limit=1\n1750000000000\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "6e733d896ecff468e8a448eda18a80967856cee8d1b7da9b387a083a1f3143b6"
+      }
+    },
+    {
+      "name": "head-idempotency-key-not-signed",
+      "description": "HEAD request. Like GET it never hashes a body — bodyHash is the empty string — and its idempotency-key header is not signed because HEAD is not a mutating method. Only x-tenant-id enters line 4.",
+      "outcome": "accept",
+      "request": {
+        "method": "HEAD",
+        "url": "https://api.example.invalid/v1/resources/res-abc",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "idempotency-key",
+            "idem-ignored-on-head"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc",
+        "normalizedQuery": "",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "HEAD\n/v1/resources/res-abc\n1750000000000\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "0e810d5ff6d41d5c7951b16934f7920e672c57d269c8e5839382bad2002910d7"
+      }
+    },
+    {
+      "name": "get-percent-encoded-path-and-query",
+      "description": "GET whose path segment carries %2F and %20 and whose query carries %20, a literal +, a repeated key, a pre-encoded non-ASCII value (%C3%A9), a raw non-ASCII character, and an empty-valued key. The WHATWG URL parser percent-encodes the raw non-ASCII character as UTF-8 (ï becomes %C3%AF) and leaves every existing percent-escape, the literal +, the repeated key, and the empty value untouched. Nothing is decoded, reordered, or collapsed.",
+      "outcome": "accept",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources/vm%2F001%20alpha/traffic?q=a%20b&q=c+d&tag=caf%C3%A9&note=naïve&empty=",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/vm%2F001%20alpha/traffic",
+        "normalizedQuery": "?q=a%20b&q=c+d&tag=caf%C3%A9&note=na%C3%AFve&empty=",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources/vm%2F001%20alpha/traffic?q=a%20b&q=c+d&tag=caf%C3%A9&note=na%C3%AFve&empty=\n1750000000000\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "2701134b585de8b6fc3549b7e76b42143faf0082784de5f53b583e55debf0caa"
+      }
+    },
+    {
+      "name": "post-unsorted-unicode-json",
+      "description": "POST whose sent bytes are pretty-printed with unsorted keys. bodyHash is taken over the canonical JSON form (keys sorted recursively, no insignificant whitespace), so the sent formatting does not reach the signature. Covers a 4-byte UTF-8 emoji string value, nested objects and arrays, integers, floats, negative numbers, booleans, and null.",
+      "outcome": "accept",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-create-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\n  \"planId\": \"plan-basic\",\n  \"labels\": {\n    \"team\": \"platform 🚀\",\n    \"env\": \"production\",\n    \"cost-centre\": null\n  },\n  \"count\": 3,\n  \"ratio\": -0.5,\n  \"autoRenew\": true,\n  \"tags\": [\"b\", \"a\", 1, false, null, [2, 3]],\n  \"name\": \"café ✅\"\n}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"autoRenew\":true,\"count\":3,\"labels\":{\"cost-centre\":null,\"env\":\"production\",\"team\":\"platform 🚀\"},\"name\":\"café ✅\",\"planId\":\"plan-basic\",\"ratio\":-0.5,\"tags\":[\"b\",\"a\",1,false,null,[2,3]]}",
+        "bodyHashHex": "01332696a8fc20fe394d7f50c30ee82a2101ab63f8aa7f617fe7c164f6560c1e",
+        "canonicalRequest": "POST\n/v1/resources\n1750000000000\nidempotency-key:idem-create-0001\nx-tenant-id:mcbp-vector-tenant-key\n01332696a8fc20fe394d7f50c30ee82a2101ab63f8aa7f617fe7c164f6560c1e\n",
+        "signatureHex": "416d59ad2937bd5cae5e0b4e97be58842ae0a12c6a1831a9a3047bbf60cc89d7"
+      }
+    },
+    {
+      "name": "post-explicit-null-member",
+      "description": "POST whose JSON body carries a key with an explicit null value. A null member is preserved by the canonicalizer and is NOT equivalent to omitting the key; JSON on the wire cannot express undefined, so the canonicalizer rule that drops undefined members is unreachable from a client.",
+      "outcome": "accept",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-create-0002"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"note\":null,\"planId\":\"plan-basic\"}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"note\":null,\"planId\":\"plan-basic\"}",
+        "bodyHashHex": "8774cc31722dbf63d9946695985d3556c6481fbabdb5f165844da338ef7c928d",
+        "canonicalRequest": "POST\n/v1/resources\n1750000000000\nidempotency-key:idem-create-0002\nx-tenant-id:mcbp-vector-tenant-key\n8774cc31722dbf63d9946695985d3556c6481fbabdb5f165844da338ef7c928d\n",
+        "signatureHex": "c83843633922d7b7424d20cdf220d0de903461706e7431ad0ca1a4ae0eb2e4b8"
+      }
+    },
+    {
+      "name": "post-action-with-idempotency-key",
+      "description": "Mutating POST to a resource action route with an idempotency-key header. The header value is part of the canonical string, so replaying the same signature under a different idempotency key fails.",
+      "outcome": "accept",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources/res-abc/actions",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-action-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"restart\"}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc/actions",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"action\":\"restart\"}",
+        "bodyHashHex": "77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825",
+        "canonicalRequest": "POST\n/v1/resources/res-abc/actions\n1750000000000\nidempotency-key:idem-action-0001\nx-tenant-id:mcbp-vector-tenant-key\n77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825\n",
+        "signatureHex": "3b3d051f5cb7789be57677c7f96e9b0941cfde27f0008ce676ef905b1d3bc242"
+      }
+    },
+    {
+      "name": "post-header-case-and-order-normalized",
+      "description": "POST whose headers are sent in uppercase and in shuffled order. The canonical string lowercases and trims each signed header name and value and sorts the resulting name:value lines, so casing and transmission order do not change the signature. The value casing of x-tenant-id and idempotency-key is preserved verbatim.",
+      "outcome": "accept",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources/res-Case/actions",
+        "headers": [
+          [
+            "IDEMPOTENCY-KEY",
+            "Idem-Action-MixedCase"
+          ],
+          [
+            "Content-Type",
+            "application/json"
+          ],
+          [
+            "X-TIMESTAMP",
+            "1750000000000"
+          ],
+          [
+            "X-Tenant-Id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"reboot\"}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-Case/actions",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"action\":\"reboot\"}",
+        "bodyHashHex": "44e110ebe55aacad20fb44d67567e8531cf1176d35efb2abd6af8d7f7a9a0c3a",
+        "canonicalRequest": "POST\n/v1/resources/res-Case/actions\n1750000000000\nidempotency-key:Idem-Action-MixedCase\nx-tenant-id:mcbp-vector-tenant-key\n44e110ebe55aacad20fb44d67567e8531cf1176d35efb2abd6af8d7f7a9a0c3a\n",
+        "signatureHex": "ef7b4035fe11d33b4e7b01743464c4cfbbfc32beb7346297b27e45ca05ddace0"
+      }
+    },
+    {
+      "name": "post-non-json-text-body",
+      "description": "POST with a body that is not JSON. JSON.parse fails, so bodyHash is the SHA-256 of the canonical JSON encoding of the raw text — that is, of the quoted and escaped string, not of the raw bytes.",
+      "outcome": "accept",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources/res-abc/notes",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "text/plain; charset=utf-8"
+          ],
+          [
+            "idempotency-key",
+            "idem-note-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "not json at all — \"quoted\" \\ backslash\nsecond line"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc/notes",
+        "normalizedQuery": "",
+        "canonicalBodyText": "\"not json at all — \\\"quoted\\\" \\\\ backslash\\nsecond line\"",
+        "bodyHashHex": "3a54e960caa5f9188fe0fa7843c29fb3642486f079fda446decb089cdec72546",
+        "canonicalRequest": "POST\n/v1/resources/res-abc/notes\n1750000000000\nidempotency-key:idem-note-0001\nx-tenant-id:mcbp-vector-tenant-key\n3a54e960caa5f9188fe0fa7843c29fb3642486f079fda446decb089cdec72546\n",
+        "signatureHex": "470fcbc6f814bf03286e859b305fa29c5a55344888ecec5056ccebe3d905816d"
+      }
+    },
+    {
+      "name": "delete-empty-body",
+      "description": "DELETE with a present but empty body. An empty body text hashes to the empty string, exactly like an absent body.",
+      "outcome": "accept",
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.example.invalid/v1/resources/res-abc",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "idempotency-key",
+            "idem-delete-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": ""
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc",
+        "normalizedQuery": "",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "DELETE\n/v1/resources/res-abc\n1750000000000\nidempotency-key:idem-delete-0001\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "4b435cf7c76a139c0374d8b2de1c17775d00c0931c8dddbfe200f92c392292fa"
+      }
+    },
+    {
+      "name": "delete-absent-body",
+      "description": "DELETE with no body at all. Byte-identical canonical string to delete-empty-body except for the idempotency-key value, proving absent and empty bodies are indistinguishable to the signature.",
+      "outcome": "accept",
+      "request": {
+        "method": "DELETE",
+        "url": "https://api.example.invalid/v1/resources/res-abc",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "idempotency-key",
+            "idem-delete-0002"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc",
+        "normalizedQuery": "",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "DELETE\n/v1/resources/res-abc\n1750000000000\nidempotency-key:idem-delete-0002\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "b114e7998eefd34340c107a3f9d937d8c13fad5da057032bbbd8f82784fff14c"
+      }
+    },
+    {
+      "name": "reject-timestamp-in-seconds",
+      "description": "Negative case: the timestamp is epoch SECONDS, not milliseconds. It is a well-formed canonical integer and the signature over it is correct, so the request fails on the skew window alone — the single most common porting mistake, and it must not be mistaken for a signing bug.",
+      "outcome": "reject",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources?limit=1",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "?limit=1",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources?limit=1\n1750000000\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "8707419c7d615d5f5b266ec1332814b304ba8543e752fdd967d249dd7990e46b",
+        "rejection": {
+          "status": 401,
+          "code": "unauthorized",
+          "detail": "Request timestamp expired"
+        }
+      }
+    },
+    {
+      "name": "reject-malformed-timestamp",
+      "description": "Negative case: the timestamp carries trailing non-digits. Number.parseInt would have truncated it to a valid instant and accepted a value the client never signed; the canonical grammar rejects it outright. The published signature is the correct HMAC over the malformed value, so the rejection is attributable to the grammar and nothing else.",
+      "outcome": "reject",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources?limit=1",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000abc"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "?limit=1",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources?limit=1\n1750000000000abc\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "1c07e1eab7936947d329bcae23147f2614d23d7a50709d6ca3d15f3336bc8282",
+        "rejection": {
+          "status": 401,
+          "code": "unauthorized",
+          "detail": "Invalid timestamp"
+        }
+      }
+    },
+    {
+      "name": "reject-tampered-query-string",
+      "description": "Negative case: the query string was changed in transit. Signed with status=running, sent with status=stopped. Line 2 of the canonical request covers url.search, so the signature no longer verifies.",
+      "outcome": "reject",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources?status=stopped&limit=25",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "signed": {
+        "url": "https://api.example.invalid/v1/resources?status=running&limit=25",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "?status=running&limit=25",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources?status=running&limit=25\n1750000000000\nx-tenant-id:mcbp-vector-tenant-key\n\n",
+        "signatureHex": "323f2ec8ddecc0c1903586e61607798fd94ba3f90342ee1cb17722a1b984d607",
+        "rejection": {
+          "status": 403,
+          "code": "forbidden",
+          "detail": "Authentication failed"
+        }
+      }
+    },
+    {
+      "name": "reject-tampered-body",
+      "description": "Negative case: the JSON body was changed in transit. Signed over {\"action\":\"restart\"}, sent as {\"action\":\"destroy\"}. Line 5 covers the body hash, so the signature no longer verifies.",
+      "outcome": "reject",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources/res-abc/actions",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-action-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"destroy\"}"
+        }
+      },
+      "signed": {
+        "url": "https://api.example.invalid/v1/resources/res-abc/actions",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-action-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"restart\"}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc/actions",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"action\":\"restart\"}",
+        "bodyHashHex": "77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825",
+        "canonicalRequest": "POST\n/v1/resources/res-abc/actions\n1750000000000\nidempotency-key:idem-action-0001\nx-tenant-id:mcbp-vector-tenant-key\n77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825\n",
+        "signatureHex": "3b3d051f5cb7789be57677c7f96e9b0941cfde27f0008ce676ef905b1d3bc242",
+        "rejection": {
+          "status": 403,
+          "code": "forbidden",
+          "detail": "Authentication failed"
+        }
+      }
+    },
+    {
+      "name": "reject-tampered-tenant-id",
+      "description": "Negative case: x-tenant-id is signed. The sent header names the fixture credential and resolves, but the signature was computed over a different tenant id, so the canonical strings diverge on line 4 and verification fails. This is what stops a signed request from being replayed as another tenant.",
+      "outcome": "reject",
+      "request": {
+        "method": "GET",
+        "url": "https://api.example.invalid/v1/resources?limit=1",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "signed": {
+        "url": "https://api.example.invalid/v1/resources?limit=1",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-other-tenant"
+          ]
+        ],
+        "body": {
+          "state": "absent"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources",
+        "normalizedQuery": "?limit=1",
+        "canonicalBodyText": "",
+        "bodyHashHex": "",
+        "canonicalRequest": "GET\n/v1/resources?limit=1\n1750000000000\nx-tenant-id:mcbp-vector-other-tenant\n\n",
+        "signatureHex": "4880546918e4178fa963de1a027be13001a9ee8084fcac2a8c6adfd8bf23a28d",
+        "rejection": {
+          "status": 403,
+          "code": "forbidden",
+          "detail": "Authentication failed"
+        }
+      }
+    },
+    {
+      "name": "reject-tampered-idempotency-key",
+      "description": "Negative case: idempotency-key is signed on a mutating method. Signed with idem-action-0001, sent with idem-action-9999, so the same signed action cannot be re-aimed at a different idempotency key.",
+      "outcome": "reject",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources/res-abc/actions",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-action-9999"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"restart\"}"
+        }
+      },
+      "signed": {
+        "url": "https://api.example.invalid/v1/resources/res-abc/actions",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-action-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"restart\"}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc/actions",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"action\":\"restart\"}",
+        "bodyHashHex": "77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825",
+        "canonicalRequest": "POST\n/v1/resources/res-abc/actions\n1750000000000\nidempotency-key:idem-action-0001\nx-tenant-id:mcbp-vector-tenant-key\n77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825\n",
+        "signatureHex": "3b3d051f5cb7789be57677c7f96e9b0941cfde27f0008ce676ef905b1d3bc242",
+        "rejection": {
+          "status": 403,
+          "code": "forbidden",
+          "detail": "Authentication failed"
+        }
+      }
+    },
+    {
+      "name": "tampered-signature-rejected",
+      "description": "Negative case. Identical to post-action-with-idempotency-key except that one hex character of the signature is flipped: expected.signatureHex is the value to send and is deliberately NOT the HMAC of expected.canonicalRequest. A conforming client must observe the platform REJECT this request; a signer that accepts it is not verifying.",
+      "outcome": "reject",
+      "request": {
+        "method": "POST",
+        "url": "https://api.example.invalid/v1/resources/res-abc/actions",
+        "headers": [
+          [
+            "x-timestamp",
+            "1750000000000"
+          ],
+          [
+            "x-tenant-id",
+            "mcbp-vector-tenant-key"
+          ],
+          [
+            "content-type",
+            "application/json"
+          ],
+          [
+            "idempotency-key",
+            "idem-action-0001"
+          ]
+        ],
+        "body": {
+          "state": "present",
+          "utf8Text": "{\"action\":\"restart\"}"
+        }
+      },
+      "expected": {
+        "normalizedPath": "/v1/resources/res-abc/actions",
+        "normalizedQuery": "",
+        "canonicalBodyText": "{\"action\":\"restart\"}",
+        "bodyHashHex": "77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825",
+        "canonicalRequest": "POST\n/v1/resources/res-abc/actions\n1750000000000\nidempotency-key:idem-action-0001\nx-tenant-id:mcbp-vector-tenant-key\n77573c4687af1b5834c15bcf2d7c30324168fb044ca9157def799dddfdd3d825\n",
+        "signatureHex": "3b3d051f5cb7789be57677c7f96e9b0941cfde27f0008ce676ef905b1d3bc240",
+        "rejection": {
+          "status": 403,
+          "code": "forbidden",
+          "detail": "Authentication failed"
+        }
+      }
+    }
+  ]
+}
